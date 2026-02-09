@@ -1,0 +1,1 @@
+// Logic moved to index.html to ensure single-file portability as requested.

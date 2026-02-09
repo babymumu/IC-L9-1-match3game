@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Mandarin Match-3: Shopping</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  
+  <!-- Babel Standalone -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700&family=Nunito:wght@400;700&display=swap');
+    
+    body {
+      font-family: 'Nunito', sans-serif;
+      overflow-x: hidden;
+      touch-action: manipulation;
+      background-color: #f8fafc;
+    }
+    .font-hanzi {
+      font-family: 'Noto Sans SC', sans-serif;
+    }
+    
+    /* Animations */
+    @keyframes popIn {
+      from { transform: scale(0); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .tile-enter { animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+    
+    @keyframes shrinkOut {
+      from { transform: scale(1); opacity: 1; }
+      to { transform: scale(0); opacity: 0; }
+    }
+    .tile-match { animation: shrinkOut 0.3s ease-in forwards; }
+
+    @keyframes shake {
+      10%, 90% { transform: translate3d(-1px, 0, 0); }
+      20%, 80% { transform: translate3d(2px, 0, 0); }
+      30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+      40%, 60% { transform: translate3d(4px, 0, 0); }
+    }
+    .shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+
+    @keyframes flash {
+      0% { filter: brightness(1); }
+      50% { filter: brightness(1.5); }
+      100% { filter: brightness(1); }
+    }
+    .tile-transform { animation: flash 0.6s ease-out; }
+  </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body class="min-h-screen">
+  <div id="root" class="w-full min-h-screen flex flex-col items-center"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useCallback, useRef } = React;
+
+    // --- ICONS ---
+    const TrophyIcon = ({ className }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className}>
+        <path fillRule="evenodd" d="M9.315 7.584C12.195 3.883 16.695 1.5 21.75 1.5a.75.75 0 01.75.75c0 5.056-2.383 9.555-6.084 12.436h.063a3.75 3.75 0 013.721 3.292.75.75 0 01-.736.822h-18.928a.75.75 0 01-.736-.822 3.75 3.75 0 013.721-3.292h.063zM12 11.25a2.25 2.25 0 100-4.5 2.25 2.25 0 000 4.5z" clipRule="evenodd" />
+        <path d="M5.25 9a3 3 0 100-6 3 3 0 000 6zM18.75 9a3 3 0 100-6 3 3 0 000 6z" />
+      </svg>
+    );
+
+    const ArrowPathIcon = ({ className }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className}>
+        <path fillRule="evenodd" d="M4.755 10.059a7.5 7.5 0 0112.548-3.364l1.903 1.903h-3.183a.75.75 0 100 1.5h4.992a.75.75 0 00.75-.75V4.356a.75.75 0 00-1.5 0v3.18l-1.9-1.9A9 9 0 003.306 9.67a.75.75 0 101.45.388zm15.408 3.352a.75.75 0 00-.919.53 7.5 7.5 0 01-12.548 3.364l-1.902-1.903h3.183a.75.75 0 000-1.5H2.984a.75.75 0 00-.75.75v4.992a.75.75 0 001.5 0v-3.18l1.9 1.9a9 9 0 0015.059-4.035.75.75 0 00-.53-.918z" clipRule="evenodd" />
+      </svg>
+    );
+    
+    const QuestionMarkCircleIcon = ({ className }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className}>
+        <path fillRule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm11.378-3.917c-.89-.777-2.366-.777-3.255 0a.75.75 0 01-.988-1.129c1.454-1.272 3.776-1.272 5.23 0 1.513 1.324 1.513 3.518 0 4.842a3.75 3.75 0 01-.837.552c-.676.328-1.028.774-1.028 1.152v.75a.75.75 0 01-1.5 0v-.75c0-.846.8-1.646 1.993-2.193.317-.146.6-.327.828-.527.733-.642.733-1.692 0-2.336zM12 17a.75.75 0 100-1.5.75.75 0 000 1.5z" clipRule="evenodd" />
+      </svg>
+    );
+
+    const SparklesIcon = ({ className }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className}>
+        <path fillRule="evenodd" d="M9 4.5a.75.75 0 01.721.544l.813 2.846a3.75 3.75 0 002.576 2.576l2.846.813a.75.75 0 010 1.442l-2.846.813a3.75 3.75 0 00-2.576 2.576l-.813 2.846a.75.75 0 01-1.442 0l-.813-2.846a3.75 3.75 0 00-2.576-2.576l-2.846-.813a.75.75 0 010-1.442l2.846-.813a3.75 3.75 0 002.576-2.576l.813-2.846A.75.75 0 019 4.5zM9 15a.75.75 0 01.75.75v1.5h1.5a.75.75 0 010 1.5h-1.5v1.5a.75.75 0 01-1.5 0v-1.5h-1.5a.75.75 0 010-1.5h1.5v-1.5A.75.75 0 019 15z" clipRule="evenodd" />
+      </svg>
+    );
+
+    // --- DATA ---
+    const VOCABULARY = [
+      { id: 1, hanzi: '商店', pinyin: 'shāngdiàn', def: 'store; shop' },
+      { id: 2, hanzi: '买', pinyin: 'mǎi', def: 'to buy' },
+      { id: 3, hanzi: '东西', pinyin: 'dōngxi', def: 'thing; object' },
+      { id: 4, hanzi: '售货员', pinyin: 'shòuhuòyuán', def: 'shop assistant' },
+      { id: 5, hanzi: '衣服', pinyin: 'yīfu', def: 'clothes' },
+      { id: 6, hanzi: '件', pinyin: 'jiàn', def: 'MW: shirts' },
+      { id: 7, hanzi: '衬衫', pinyin: 'chènshān', def: 'shirt' },
+      { id: 8, hanzi: '颜色', pinyin: 'yánsè', def: 'color' },
+      { id: 9, hanzi: '黄', pinyin: 'huáng', def: 'yellow' },
+      { id: 10, hanzi: '红', pinyin: 'hóng', def: 'red' },
+      { id: 11, hanzi: '穿', pinyin: 'chuān', def: 'to wear' },
+      { id: 12, hanzi: '条', pinyin: 'tiáo', def: 'MW: pants' },
+      { id: 13, hanzi: '裤子', pinyin: 'kùzi', def: 'pants' },
+      { id: 14, hanzi: '号', pinyin: 'hào', def: 'size' },
+      { id: 15, hanzi: '中', pinyin: 'zhōng', def: 'medium; middle' },
+      { id: 16, hanzi: '便宜', pinyin: 'piányi', def: 'cheap' },
+      { id: 17, hanzi: '如果…的话', pinyin: 'rúguǒ…de huà', def: 'if…' },
+      { id: 18, hanzi: '长短', pinyin: 'chángduǎn', def: 'length' },
+      { id: 19, hanzi: '长', pinyin: 'cháng', def: 'long' },
+      { id: 20, hanzi: '短', pinyin: 'duǎn', def: 'short' },
+      { id: 21, hanzi: '合适', pinyin: 'héshì', def: 'suitable' },
+      { id: 22, hanzi: '试', pinyin: 'shì', def: 'to try' },
+      { id: 23, hanzi: '不用', pinyin: 'búyòng', def: 'need not' },
+      { id: 24, hanzi: '一共', pinyin: 'yígòng', def: 'altogether' },
+      { id: 25, hanzi: '多少', pinyin: 'duōshao', def: 'how much' },
+      { id: 26, hanzi: '钱', pinyin: 'qián', def: 'money' },
+      { id: 27, hanzi: '块', pinyin: 'kuài', def: 'MW: money unit' },
+      { id: 28, hanzi: '毛', pinyin: 'máo', def: 'dime (1/10 kuài)' },
+      { id: 29, hanzi: '分', pinyin: 'fēn', def: 'cent (1/100 kuài)' },
+      { id: 30, hanzi: '百', pinyin: 'bǎi', def: 'hundred' },
+      { id: 31, hanzi: '找钱', pinyin: 'zhǎo (qián)', def: 'to give change' },
+    ];
+
+    const WORD_COLORS = [
+      'bg-red-100 border-red-300 text-red-900',
+      'bg-orange-100 border-orange-300 text-orange-900',
+      'bg-amber-100 border-amber-300 text-amber-900',
+      'bg-yellow-100 border-yellow-300 text-yellow-900',
+      'bg-lime-100 border-lime-300 text-lime-900',
+      'bg-green-100 border-green-300 text-green-900',
+      'bg-emerald-100 border-emerald-300 text-emerald-900',
+      'bg-teal-100 border-teal-300 text-teal-900',
+      'bg-cyan-100 border-cyan-300 text-cyan-900',
+      'bg-sky-100 border-sky-300 text-sky-900',
+      'bg-blue-100 border-blue-300 text-blue-900',
+      'bg-indigo-100 border-indigo-300 text-indigo-900',
+      'bg-violet-100 border-violet-300 text-violet-900',
+      'bg-purple-100 border-purple-300 text-purple-900',
+      'bg-fuchsia-100 border-fuchsia-300 text-fuchsia-900',
+      'bg-pink-100 border-pink-300 text-pink-900',
+      'bg-rose-100 border-rose-300 text-rose-900',
+    ];
+
+    const GRID_ROWS = 7;
+    const GRID_COLS = 6;
+    const ACTIVE_WORD_COUNT = 4;
+
+    // --- GAME LOGIC ---
+    let idCounter = 0;
+    const generateId = () => {
+      idCounter++;
+      return `tile-${Date.now()}-${idCounter}`;
+    };
+
+    const createRandomTile = (activeWords, row, col) => {
+      const word = activeWords[Math.floor(Math.random() * activeWords.length)];
+      const types = ['HANZI', 'PINYIN', 'DEF'];
+      const type = types[Math.floor(Math.random() * types.length)];
+      
+      let val = '';
+      if (type === 'HANZI') val = word.hanzi;
+      else if (type === 'PINYIN') val = word.pinyin;
+      else val = word.def;
+
+      return {
+        id: generateId(),
+        wordId: word.id,
+        category: type,
+        val,
+        row,
+        col,
+        isNew: true,
+      };
+    };
+
+    const generateBoard = (activeWords) => {
+      const grid = [];
+      for (let r = 0; r < GRID_ROWS; r++) {
+        const row = [];
+        for (let c = 0; c < GRID_COLS; c++) {
+          row.push(createRandomTile(activeWords, r, c));
+        }
+        grid.push(row);
+      }
+      return grid;
+    };
+
+    const isValidMatchSet = (tiles) => {
+      if (tiles.length < 3) return false;
+      const firstWordId = tiles[0].wordId;
+      if (!tiles.every(t => t.wordId === firstWordId)) return false;
+      
+      const hasHanzi = tiles.some(t => t.category === 'HANZI');
+      const hasPinyin = tiles.some(t => t.category === 'PINYIN');
+      const hasDef = tiles.some(t => t.category === 'DEF');
+      return hasHanzi && hasPinyin && hasDef;
+    };
+
+    const findMatches = (grid) => {
+      const matchedTileIds = new Set();
+      
+      // Horizontal
+      for (let r = 0; r < GRID_ROWS; r++) {
+        let matchBuffer = [];
+        for (let c = 0; c < GRID_COLS; c++) {
+          const tile = grid[r][c];
+          if (!tile || (matchBuffer.length > 0 && tile.wordId !== matchBuffer[0].wordId)) {
+            if (isValidMatchSet(matchBuffer)) matchBuffer.forEach(t => matchedTileIds.add(t.id));
+            matchBuffer = tile ? [tile] : [];
+          } else {
+            matchBuffer.push(tile);
+          }
+        }
+        if (isValidMatchSet(matchBuffer)) matchBuffer.forEach(t => matchedTileIds.add(t.id));
+      }
+
+      // Vertical
+      for (let c = 0; c < GRID_COLS; c++) {
+        let matchBuffer = [];
+        for (let r = 0; r < GRID_ROWS; r++) {
+          const tile = grid[r][c];
+          if (!tile || (matchBuffer.length > 0 && tile.wordId !== matchBuffer[0].wordId)) {
+            if (isValidMatchSet(matchBuffer)) matchBuffer.forEach(t => matchedTileIds.add(t.id));
+            matchBuffer = tile ? [tile] : [];
+          } else {
+            matchBuffer.push(tile);
+          }
+        }
+        if (isValidMatchSet(matchBuffer)) matchBuffer.forEach(t => matchedTileIds.add(t.id));
+      }
+
+      return matchedTileIds;
+    };
+
+    const isAdjacent = (r1, c1, r2, c2) => {
+      const dr = Math.abs(r1 - r2);
+      const dc = Math.abs(c1 - c2);
+      return (dr === 1 && dc === 0) || (dr === 0 && dc === 1);
+    };
+
+    // Helper to transform a tile visually to a new word
+    const transformTileData = (tile, newWord) => {
+      let newVal = '';
+      if (tile.category === 'HANZI') newVal = newWord.hanzi;
+      else if (tile.category === 'PINYIN') newVal = newWord.pinyin;
+      else newVal = newWord.def;
+      
+      return {
+        ...tile,
+        wordId: newWord.id,
+        val: newVal,
+        isTransformed: true // Custom flag for CSS animation
+      };
+    };
+
+    // --- COMPONENTS ---
+    const Tile = ({ tile, isSelected, onClick }) => {
+      if (!tile) return <div className="w-full h-full"></div>;
+      
+      const colorClass = WORD_COLORS[(tile.wordId - 1) % WORD_COLORS.length];
+      
+      let fontSizeClass = "text-sm sm:text-base";
+      let fontWeightClass = "font-bold";
+      
+      if (tile.category === 'HANZI') {
+        fontSizeClass = "text-xl sm:text-2xl font-hanzi";
+      } else if (tile.val.length > 8) {
+        fontSizeClass = "text-[10px] sm:text-xs leading-tight";
+        fontWeightClass = "font-medium";
+      }
+
+      const baseClasses = `
+        relative w-full h-full rounded-lg border-2 shadow-sm
+        flex flex-col items-center justify-center text-center select-none cursor-pointer
+        transition-all duration-200
+        ${colorClass}
+        ${tile.isNew ? 'tile-enter' : ''}
+        ${tile.isMatched ? 'tile-match' : ''}
+        ${tile.isTransformed ? 'tile-transform' : ''}
+        ${isSelected ? 'ring-4 ring-blue-500 z-10 scale-105 shadow-xl' : 'hover:brightness-95'}
+      `;
+
+      return (
+        <div className={baseClasses} onClick={onClick}>
+          <span className={`${fontSizeClass} ${fontWeightClass} break-words p-1 pointer-events-none`}>
+            {tile.val}
+          </span>
+          <span className="absolute bottom-0.5 right-1 text-[8px] opacity-60 uppercase tracking-tighter pointer-events-none">
+            {tile.category === 'DEF' ? 'EN' : tile.category}
+          </span>
+        </div>
+      );
+    };
+
+    const App = () => {
+      const [activeWords, setActiveWords] = useState([]);
+      const [reserveWords, setReserveWords] = useState([]);
+      const [grid, setGrid] = useState([]);
+      const [score, setScore] = useState(0);
+      const [learnedCount, setLearnedCount] = useState(0);
+      const [selected, setSelected] = useState(null);
+      const [isProcessing, setIsProcessing] = useState(false);
+      const [message, setMessage] = useState('Loading...');
+      const [shakeTiles, setShakeTiles] = useState([]); 
+
+      const startNewGame = useCallback(() => {
+        const shuffled = [...VOCABULARY].sort(() => 0.5 - Math.random());
+        const initialActive = shuffled.slice(0, ACTIVE_WORD_COUNT);
+        const initialReserve = shuffled.slice(ACTIVE_WORD_COUNT);
+        
+        setActiveWords(initialActive);
+        setReserveWords(initialReserve);
+        setGrid(generateBoard(initialActive));
+        setScore(0);
+        setLearnedCount(0);
+        setSelected(null);
+        setIsProcessing(false);
+        setMessage('Arrange: Hanzi + Pinyin + Definition');
+      }, []);
+
+      useEffect(() => {
+        startNewGame();
+      }, [startNewGame]);
+
+      // Game Loop
+      useEffect(() => {
+        if (activeWords.length === 0 || grid.length === 0) return;
+        if (isProcessing) return;
+
+        const runGameLoop = async () => {
+          const matches = findMatches(grid);
+          if (matches.size > 0) {
+            setIsProcessing(true);
+            setMessage('Perfect Match!');
+            
+            // 1. Identify matched words
+            const matchedTilesList = [];
+            grid.forEach(row => row.forEach(tile => {
+              if (tile && matches.has(tile.id)) matchedTilesList.push(tile);
+            }));
+            const matchedWordIds = [...new Set(matchedTilesList.map(t => t.wordId))];
+
+            // 2. Prepare Vocabulary Rotation
+            let nextActive = [...activeWords];
+            let nextReserve = [...reserveWords];
+            let transformationMap = {}; // oldId -> newWordObj
+
+            matchedWordIds.forEach(mId => {
+               if (nextReserve.length > 0) {
+                 const newWord = nextReserve.shift();
+                 const idx = nextActive.findIndex(w => w.id === mId);
+                 if (idx !== -1) {
+                    nextActive[idx] = newWord;
+                    transformationMap[mId] = newWord;
+                 }
+               }
+            });
+
+            // 3. Mark matched for animation
+            const matchedGrid = grid.map(row => 
+              row.map(tile => 
+                tile && matches.has(tile.id) ? { ...tile, isMatched: true } : tile
+              )
+            );
+            setGrid(matchedGrid);
+            
+            // Wait for shrink animation
+            await new Promise(r => setTimeout(r, 400));
+            setScore(prev => prev + matches.size * 10);
+            setLearnedCount(prev => prev + matchedWordIds.length);
+            
+            // 4. Remove matched AND Transform remaining tiles of the cleared word
+            const gridAfterRemoval = matchedGrid.map(row => 
+              row.map(tile => {
+                // If matched, remove
+                if (tile && matches.has(tile.id)) return null;
+                
+                // If not matched, but belongs to a word that was swapped out, transform it
+                if (tile && transformationMap[tile.wordId]) {
+                  return transformTileData(tile, transformationMap[tile.wordId]);
+                }
+                
+                return tile;
+              })
+            );
+
+            // 5. Update vocabulary state now (so gravity uses new words)
+            setActiveWords(nextActive);
+            setReserveWords(nextReserve);
+
+            // 6. Gravity
+            const gridAfterDrop = Array(GRID_ROWS).fill(null).map(() => Array(GRID_COLS).fill(null));
+
+            for (let c = 0; c < GRID_COLS; c++) {
+              let writeRow = GRID_ROWS - 1;
+              for (let r = GRID_ROWS - 1; r >= 0; r--) {
+                if (gridAfterRemoval[r][c] !== null) {
+                  const tile = gridAfterRemoval[r][c];
+                  // Reset animation flags so they don't re-animate
+                  gridAfterDrop[writeRow][c] = { 
+                    ...tile, 
+                    row: writeRow, 
+                    col: c, 
+                    isNew: false, 
+                    isMatched: false,
+                    isTransformed: tile.isTransformed || false 
+                  };
+                  writeRow--;
+                }
+              }
+              while (writeRow >= 0) {
+                // Generate NEW tiles using the NEW active set
+                gridAfterDrop[writeRow][c] = createRandomTile(nextActive, writeRow, c);
+                writeRow--;
+              }
+            }
+
+            setGrid(gridAfterDrop);
+            
+            // Clean up transformation flags after a brief moment
+            setTimeout(() => {
+                setGrid(prevGrid => prevGrid.map(row => row.map(t => t ? {...t, isTransformed: false} : t)));
+            }, 600);
+
+            await new Promise(r => setTimeout(r, 300));
+            setIsProcessing(false);
+            setMessage('Arrange: Hanzi + Pinyin + Definition');
+          }
+        };
+
+        const timer = setTimeout(runGameLoop, 200);
+        return () => clearTimeout(timer);
+      }, [grid, isProcessing, activeWords, reserveWords]);
+
+      const handleTileClick = async (r, c) => {
+        if (isProcessing) return;
+
+        if (!selected) {
+          setSelected({ r, c });
+          return;
+        }
+
+        const { r: selectedR, c: selectedC } = selected;
+        
+        if (selectedR === r && selectedC === c) {
+          setSelected(null);
+          return;
+        }
+
+        if (isAdjacent(selectedR, selectedC, r, c)) {
+          setIsProcessing(true);
+          setSelected(null);
+          
+          const newGrid = grid.map(row => row.map(tile => ({...tile})));
+          const tileA = newGrid[selectedR][selectedC];
+          const tileB = newGrid[r][c];
+
+          newGrid[selectedR][selectedC] = { ...tileB, row: selectedR, col: selectedC };
+          newGrid[r][c] = { ...tileA, row: r, col: c };
+          
+          setGrid(newGrid);
+
+          await new Promise(resolve => setTimeout(resolve, 300));
+          setIsProcessing(false);
+        } else {
+          setSelected({ r, c });
+        }
+      };
+
+      const progressPercent = Math.min(100, (learnedCount / VOCABULARY.length) * 100);
+
+      return (
+        <div className="w-full max-w-lg px-2 py-4 flex flex-col items-center">
+          {/* Header */}
+          <div className="w-full mb-3 space-y-2">
+            <div className="flex items-center justify-between bg-white p-3 rounded-xl shadow-md border border-slate-200">
+                <div className="flex items-center space-x-3">
+                <div className="bg-blue-100 p-2 rounded-full">
+                    <TrophyIcon className="h-6 w-6 text-blue-600" />
+                </div>
+                <div className="flex flex-col">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wide">Score</span>
+                    <span className="text-xl font-black text-slate-700 leading-none">{score}</span>
+                </div>
+                </div>
+
+                <div className="flex flex-col items-end mr-2">
+                    <div className="flex items-center gap-1 text-xs font-bold text-slate-500 uppercase">
+                        <SparklesIcon className="h-3 w-3 text-amber-500" />
+                        <span>Vocab</span>
+                    </div>
+                    <span className="text-lg font-bold text-slate-700">{Math.min(VOCABULARY.length, learnedCount)} / {VOCABULARY.length}</span>
+                </div>
+
+                <button 
+                onClick={startNewGame}
+                className="flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-lg shadow transition-colors font-bold text-sm"
+                >
+                <ArrowPathIcon className="h-4 w-4 mr-2" />
+                Reset
+                </button>
+            </div>
+            
+            {/* Progress Bar */}
+            <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div 
+                    className="h-full bg-gradient-to-r from-blue-400 to-indigo-500 transition-all duration-500 ease-out"
+                    style={{ width: `${progressPercent}%` }}
+                ></div>
+            </div>
+          </div>
+
+          {/* Message Bar */}
+          <div className={`h-10 mb-2 flex items-center justify-center text-sm font-bold transition-all duration-300 px-6 py-1 rounded-full shadow-sm bg-white text-slate-600 border border-slate-100`}>
+            {message}
+          </div>
+
+          {/* Game Board */}
+          <div className="w-full flex justify-center mb-4">
+            <div 
+              className="relative bg-white p-2 rounded-xl shadow-lg border-2 border-slate-200"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `repeat(${GRID_COLS}, minmax(0, 1fr))`,
+                gap: '0.25rem',
+                width: '100%',
+                aspectRatio: `${GRID_COLS}/${GRID_ROWS}`
+              }}
+            >
+              {grid.map((row, rIndex) => (
+                row.map((tile, cIndex) => {
+                  if (!tile) return <div key={`empty-${rIndex}-${cIndex}`} />;
+                  
+                  const isSelected = selected?.r === rIndex && selected?.c === cIndex;
+                  const isShaking = shakeTiles.some(t => t.r === rIndex && t.c === cIndex);
+                  
+                  return (
+                    <div 
+                      key={tile.id} 
+                      className={`w-full h-full ${isShaking ? 'shake' : ''}`}
+                      style={{ zIndex: isSelected ? 30 : 10 }}
+                    >
+                      <Tile 
+                        tile={tile} 
+                        isSelected={isSelected} 
+                        onClick={() => handleTileClick(rIndex, cIndex)} 
+                      />
+                    </div>
+                  );
+                })
+              ))}
+            </div>
+          </div>
+
+          {/* Legend / Info */}
+          <div className="w-full bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+            <div className="flex items-center gap-2 mb-2">
+              <QuestionMarkCircleIcon className="h-5 w-5 text-indigo-500" />
+              <h3 className="font-bold text-slate-700">How to Play</h3>
+            </div>
+            <div className="text-sm text-slate-600 space-y-2 leading-relaxed">
+              <p>Swap adjacent blocks <strong>freely</strong> to arrange matches.</p>
+              <div className="bg-slate-50 p-2 rounded border border-slate-100">
+                <p className="text-xs font-bold text-indigo-600 mb-1">Match exactly 3:</p> 
+                <div className="flex flex-wrap items-center gap-1 justify-center">
+                   <span className="text-xs border border-slate-300 px-2 py-1 rounded bg-white font-hanzi font-bold shadow-sm">汉字</span>
+                   <span className="text-xs text-slate-400">+</span>
+                   <span className="text-xs border border-slate-300 px-2 py-1 rounded bg-white font-bold shadow-sm">Pinyin</span>
+                   <span className="text-xs text-slate-400">+</span>
+                   <span className="text-xs border border-slate-300 px-2 py-1 rounded bg-white font-bold shadow-sm">Def</span>
+                </div>
+              </div>
+              <p className="text-xs text-slate-500 italic">
+                * Clearing a word unlocks a new one from the vocabulary list!
+              </p>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>
